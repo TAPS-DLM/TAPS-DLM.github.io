@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TAPS: Time-Annealed Perturbation Sampling</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- MathJax for rendering LaTeX formulas -->
+    <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+    <style>
+        :root {
+            --bg: #ffffff;
+            --accent: #0891b2;
+            --accent-dim: rgba(8, 145, 178, 0.12);
+            --accent-glow: rgba(8, 145, 178, 0.25);
+            --cyan: #0e7490;
+            --text: #1e293b;
+            --text-muted: #64748b;
+            --border: rgba(8, 145, 178, 0.2);
+            --sidebar-width: 200px;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            line-height: 1.7;
+            color: var(--text);
+            background: var(--bg);
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+        }
+
+        .layout {
+            display: flex;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        /* Left sidebar - table of contents */
+        .sidebar {
+            width: var(--sidebar-width);
+            flex-shrink: 0;
+            position: sticky;
+            top: 32px;
+            height: fit-content;
+            padding: 50px 0 0 24px;
+        }
+
+        .sidebar nav {
+            font-size: 0.9rem;
+        }
+
+        .sidebar .nav-title {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            letter-spacing: 0.1em;
+            color: var(--text-muted);
+            margin-bottom: 12px;
+        }
+
+        .sidebar a {
+            display: block;
+            color: var(--text-muted);
+            text-decoration: none;
+            padding: 6px 0;
+            border-left: 2px solid transparent;
+            padding-left: 12px;
+            margin-left: -2px;
+            transition: color 0.2s, border-color 0.2s;
+        }
+
+        .sidebar a:hover,
+        .sidebar a.active {
+            color: var(--accent);
+            border-left-color: var(--accent);
+        }
+
+        .container {
+            flex: 1;
+            min-width: 0;
+            max-width: 900px;
+            padding: 50px 24px 80px 40px;
+        }
+
+        /* Header */
+        header {
+            text-align: center;
+            margin-bottom: 56px;
+            padding-bottom: 40px;
+            border-bottom: 1px solid var(--border);
+            position: relative;
+        }
+
+        header::after {
+            content: 'TAPS';
+            position: absolute;
+            bottom: -12px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--bg);
+            padding: 0 16px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            letter-spacing: 0.3em;
+            color: var(--accent);
+        }
+
+        h1 {
+            font-size: 2.2rem;
+            font-weight: 600;
+            margin-bottom: 16px;
+            color: var(--text);
+            letter-spacing: -0.02em;
+            line-height: 1.3;
+        }
+
+        h1 .title-accent {
+            background: linear-gradient(90deg, #0e7490, #0891b2, #22d3ee, #06b6d4, #0e7490);
+            background-size: 300% 100%;
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            animation: title-gradient 6s ease infinite;
+        }
+
+        @keyframes title-gradient {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+
+        .authors {
+            font-size: 1.05rem;
+            margin-bottom: 10px;
+            color: var(--text-muted);
+        }
+
+        .authors a {
+            color: var(--accent);
+            text-decoration: none;
+            font-weight: 500;
+            transition: color 0.2s, text-shadow 0.2s;
+        }
+
+        .authors a:hover {
+            color: var(--cyan);
+            text-shadow: 0 0 20px var(--accent-glow);
+        }
+
+        .authors .equal, .authors .corr {
+            font-size: 0.85em;
+            color: var(--text-muted);
+        }
+
+        .affiliations {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            margin-bottom: 28px;
+            opacity: 0.9;
+        }
+
+        .links {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            margin-top: 24px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            display: inline-block;
+            padding: 10px 22px;
+            background: linear-gradient(135deg, var(--accent) 0%, var(--cyan) 100%);
+            color: #fff;
+            text-decoration: none;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            font-weight: 500;
+            font-family: 'JetBrains Mono', monospace;
+            transition: box-shadow 0.3s, transform 0.2s;
+            border: none;
+        }
+
+        .btn:hover {
+            box-shadow: 0 0 24px var(--accent-glow);
+            transform: translateY(-1px);
+        }
+
+        .btn-outline {
+            background: transparent;
+            border: 1px solid var(--accent);
+            color: var(--accent);
+        }
+
+        .btn-outline:hover {
+            background: var(--accent-dim);
+            box-shadow: 0 0 20px var(--accent-glow);
+        }
+
+        .btn-gh {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-gh svg,
+        .btn-arxiv svg,
+        .btn-arxiv img {
+            width: 18px;
+            height: 18px;
+        }
+
+        .btn-gh svg {
+            fill: currentColor;
+        }
+
+        .btn-arxiv {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-arxiv img {
+            flex-shrink: 0;
+        }
+
+        /* Sections */
+        section {
+            margin-bottom: 56px;
+        }
+
+        h2 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: var(--text);
+            margin-bottom: 20px;
+            padding-left: 16px;
+            border-left: 3px solid var(--accent);
+            letter-spacing: -0.01em;
+        }
+
+        h3 {
+            font-size: 1.15rem;
+            color: var(--cyan);
+            margin: 28px 0 14px;
+            font-weight: 500;
+        }
+
+        p {
+            margin-bottom: 16px;
+            text-align: justify;
+            color: var(--text);
+        }
+
+        ul {
+            color: var(--text);
+            margin-bottom: 20px;
+        }
+
+        ul li {
+            margin-bottom: 10px;
+        }
+
+        /* Figure containers - no border, no shadow */
+        .figure-container {
+            text-align: center;
+            margin: 28px 0;
+            padding: 0;
+        }
+
+        .figure-container img {
+            max-width: 100%;
+            height: auto;
+            display: block;
+            margin: 0 auto;
+        }
+
+        .caption {
+            font-size: 0.88rem;
+            color: var(--text-muted);
+            margin-top: 20px;
+            font-style: italic;
+            max-width: 800px;
+            margin-left: auto;
+            margin-right: auto;
+            line-height: 1.5;
+        }
+
+        /* Code block */
+        pre {
+            background: rgba(255, 255, 255, 0.8);
+            padding: 20px;
+            border-radius: 8px;
+            overflow-x: auto;
+            font-size: 0.85rem;
+            border: 1px solid var(--border);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        pre code {
+            color: var(--cyan);
+        }
+
+        /* Citation section */
+        #bibtex pre {
+            margin-top: 12px;
+            padding-top: 44px;
+        }
+
+        footer {
+            margin-top: 60px;
+            padding-top: 24px;
+            border-top: 1px solid var(--border);
+        }
+
+        footer p {
+            text-align: center;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            margin: 0;
+        }
+        
+        /* Math styling adjustments */
+        mjx-container {
+            overflow-x: auto;
+            overflow-y: hidden;
+            max-width: 100%;
+        }
+
+        /* Two-column row: e.g. abstract + fig1 */
+        .row-half {
+            display: flex;
+            gap: 32px;
+            align-items: flex-start;
+            margin: 28px 0;
+        }
+
+        .row-half .col-half {
+            flex: 0 0 50%;
+        }
+
+        .row-half .col-half:first-child {
+            padding-right: 0;
+        }
+
+        /* 6:4 width ratio for algorithm + fig2 row */
+        .row-half.row-7-3 .col-half:first-child {
+            flex: 6 1 0;
+        }
+
+        .row-half.row-7-3 .col-half:last-child {
+            flex: 4 1 0;
+        }
+
+        /* 4:6 width ratio for abstract text + fig1 */
+        .row-half.row-4-6 .col-half:first-child {
+            flex: 4 1 0;
+        }
+
+        .row-half.row-4-6 .col-half:last-child {
+            flex: 6 1 0;
+        }
+
+        /* Citation copy button */
+        .citation-wrap {
+            position: relative;
+        }
+
+        .btn-copy {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            padding: 8px 14px;
+            font-size: 0.8rem;
+            font-family: 'JetBrains Mono', monospace;
+            background: var(--accent);
+            color: #fff;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background 0.2s, opacity 0.2s;
+        }
+
+        .btn-copy:hover {
+            background: var(--cyan);
+        }
+
+        .btn-copy.copied {
+            opacity: 0.8;
+        }
+
+        /* Affiliations: logo and name side by side, centered */
+        .affiliations {
+            text-align: center;
+            margin-bottom: 24px;
+        }
+
+        .author-notes {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            font-style: italic;
+            margin-bottom: 14px;
+        }
+
+        .affil-list {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 6px 28px;
+            margin-bottom: 14px;
+        }
+
+        .affil-item {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .affil-item .affil-num {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            flex-shrink: 0;
+        }
+
+        .affil-item img.affil-logo {
+            height: 2em;
+            width: auto;
+            max-height: 36px;
+            object-fit: contain;
+            flex-shrink: 0;
+            vertical-align: middle;
+        }
+
+        .affil-item .affil-name {
+            font-size: 0.9rem;
+            color: var(--text);
+            line-height: 1.4;
+            text-align: left;
+        }
+
+        .affil-item .affil-name .line1 {
+            font-weight: 400;
+            color: var(--text);
+        }
+
+        .affil-item .affil-name .line2 {
+            font-weight: 400;
+            color: var(--text-muted);
+        }
+
+        .author-emails {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            color: var(--accent);
+        }
+
+        /* Responsive */
+        @media (max-width: 900px) {
+            .layout { flex-direction: column; }
+            .sidebar {
+                position: static;
+                padding: 24px 24px 0;
+                width: 100%;
+                border-bottom: 1px solid var(--border);
+                padding-bottom: 16px;
+            }
+            .sidebar nav { display: flex; flex-wrap: wrap; gap: 8px; }
+            .sidebar a { border-left: none; padding-left: 0; margin-left: 0; }
+            .container { padding: 32px 16px 60px; }
+            .row-half { flex-direction: column; }
+            .row-half .col-half { flex: none; width: 100%; }
+        }
+
+        @media (max-width: 600px) {
+            h1 { font-size: 1.65rem; }
+            .links { flex-direction: column; align-items: center; }
+            .affil-list { flex-direction: column; align-items: center; gap: 10px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="layout">
+        <aside class="sidebar">
+            <div class="nav-title">Contents</div>
+            <nav>
+                <a href="#abstract">Abstract</a>
+                <a href="#methodology">Methodology</a>
+                <a href="#results">Experimental Results</a>
+                <a href="#visualizing">Visualizing Semantic Branching</a>
+                <a href="#bibtex">Citation</a>
+            </nav>
+        </aside>
+
+        <div class="container">
+        <header>
+            <h1><span class="title-accent">Time-Annealed Perturbation Sampling:</span><br>Diverse Generation for Diffusion Language Models</h1>
+            
+            <div class="authors">
+                <a href="#">Jingxuan Wu</a><sup>1</sup><span class="equal">*</span>,
+                <a href="#">Zhenglin Wan</a><sup>2</sup><span class="equal">*</span>,
+                <a href="#">Xingrui Yu</a><sup>3</sup><span class="corr">†</span><br>
+                <a href="#">Yuzhe Yang</a><sup>4</sup>,
+                <a href="#">Yiqiao Huang</a><sup>5</sup>,
+                <a href="#">Ivor Tsang</a><sup>3</sup>,
+                <a href="#">Yang You</a><sup>2</sup>
+            </div>
+
+            <div class="affiliations">
+                <div class="author-notes"><span class="equal">*</span> Equal contribution &nbsp; <span class="corr">†</span> Corresponding author</div>
+                <div class="affil-list">
+                    <div class="affil-item">
+                        <span class="affil-num">1</span>
+                        <img src="logo/unc.png" alt="UNC" class="affil-logo">
+                        <span class="affil-name"><span class="line1">The University of North Carolina</span><br><span class="line2">at Chapel Hill</span></span>
+                    </div>
+                    <div class="affil-item">
+                        <span class="affil-num">2</span>
+                        <img src="logo/nus.png" alt="NUS" class="affil-logo">
+                        <span class="affil-name"><span class="line1">National University</span><br><span class="line2">of Singapore</span></span>
+                    </div>
+                    <div class="affil-item">
+                        <span class="affil-num">3</span>
+                        <img src="logo/astar.png" alt="A*STAR" class="affil-logo">
+                        <span class="affil-name"><span class="line1">CFAR, Agency for Science,</span><br><span class="line2">Technology and Research</span></span>
+                    </div>
+                    <div class="affil-item">
+                        <span class="affil-num">4</span>
+                        <img src="logo/ucsb.png" alt="UCSB" class="affil-logo">
+                        <span class="affil-name"><span class="line1">University of California,</span><br><span class="line2">Santa Barbara</span></span>
+                    </div>
+                    <div class="affil-item">
+                        <span class="affil-num">5</span>
+                        <img src="logo/harvard.png" alt="Harvard" class="affil-logo">
+                        <span class="affil-name"><span class="line1">Harvard University</span></span>
+                    </div>
+                </div>
+                <div class="author-emails">jingxwu@unc.edu, Yu_Xingrui@a-star.edu.sg</div>
+            </div>
+            
+            <div class="links">
+                <a href="https://arxiv.org/pdf/ICML_TAPS_arxiv.pdf" class="btn btn-arxiv" target="_blank" rel="noopener">
+                    <img src="https://arxiv.org/static/browse/0.3.4/images/arxiv-logomark-small-white.svg" alt="" width="18" height="18">
+                    arXiv
+                </a>
+                <a href="https://github.com/Johnny221B/TAPS" class="btn btn-outline btn-gh" target="_blank" rel="noopener">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
+                    Code
+                </a>
+                <a href="#bibtex" class="btn btn-outline">BibTeX</a>
+            </div>
+        </header>
+
+        <section id="abstract">
+            <h2>Abstract</h2>
+            <div class="row-half row-4-6">
+                <div class="col-half">
+                    <p>
+                        Diffusion language models (Diffusion-LMs) introduce an explicit temporal dimension into text generation, yet how this structure can be leveraged to control generation diversity remains underexplored. We identify that Diffusion-LMs exhibit a <strong>temporal division of labor</strong>: early denoising steps determine global semantic structure, while later steps focus on local lexical refinement.
+                    </p>
+                    <p>
+                        Building on this insight, we propose <strong>Time-Annealed Perturbation Sampling (TAPS)</strong>, a training-free inference strategy that encourages semantic branching by injecting perturbations early in the process and annealing them over time. TAPS significantly improves output diversity across creative writing and mathematical reasoning benchmarks without compromising generation quality.
+                    </p>
+                </div>
+                <div class="col-half figure-container">
+                    <img src="fig1.png" alt="Figure 1: Comparison between TAPS and base models">
+                    <p class="caption">
+                        <strong>Figure 1:</strong> Comparison between our method (TAPS) and base models. The visualization shows how TAPS encourages the model to explore distinct narrative paths (e.g., different stories about a knight) rather than converging on a single output.
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <section id="methodology">
+            <h2>Methodology</h2>
+            <p>
+                The core intuition behind TAPS is to mimic the "temporal division of labor" found in diffusion models. Standard Diffusion-LMs use a fixed conditioning signal, leading to repetitive outcomes. TAPS perturbs the conditioning signal with a decaying magnitude.
+            </p>
+            
+            <h3>Perturbed Conditioning</h3>
+            <p>
+                Formally, given a context embedding \( E \), we define the perturbed conditioning at inference step \( t \) as:
+            </p>
+            
+            $$ \tilde{E}^{(t)} = E + \sigma(t) \cdot \epsilon, \quad \epsilon \sim \mathcal{N}(0, I) $$
+
+            <p>
+                where \( \sigma(t) \) follows a monotonically decreasing annealing schedule, ensuring that noise is strong in early stages for diversity and fades to zero in later stages for quality.
+            </p>
+
+            <h3>Quality Preservation</h3>
+            <p>
+                To prevent excessive drift and maintain instruction adherence, we employ a mixing strategy and norm-preserving projection. We interpolate between the rescaled perturbed embeddings \( E' \) and the original embeddings \( E \) using a coefficient \( \psi \):
+            </p>
+
+            $$ \hat{E} = \psi E' + (1-\psi)E $$
+
+            <p>This allows us to balance semantic exploration with fidelity to the original prompt.</p>
+
+            <h3>Algorithm Overview</h3>
+            <div class="row-half row-7-3">
+                <div class="col-half figure-container">
+                    <img src="algorithm.png" alt="Algorithm 1: TAPS Procedure">
+                    <p class="caption">
+                        <strong>Algorithm 1:</strong> The complete TAPS sampling procedure, illustrating the noise injection, annealing schedule, and quality preservation mechanisms integrated into the diffusion loop.
+                    </p>
+                </div>
+                <div class="col-half figure-container">
+                    <img src="fig2.png" alt="Figure 2: Inference Process Comparison">
+                    <p class="caption">
+                        <strong>Figure 2:</strong> A conceptual comparison of the inference process. (A) Standard Diffusion-LMs use a static prompt embedding. (B) TAPS injects time-annealed noise into the prompt embedding, enabling diverse generation trajectories.
+                    </p>
+                </div>
+            </div>
+
+            <ul>
+                <li><strong>Early Stage (Semantic Branching):</strong> Stronger noise forces the model to explore diverse high-level semantic paths.</li>
+                <li><strong>Late Stage (Refinement):</strong> Noise is annealed (reduced) to ensure fluency and instruction adherence in the final steps.</li>
+            </ul>
+        </section>
+
+        <section id="results">
+            <h2>Experimental Results</h2>
+            <p>
+                We evaluated TAPS on benchmarks like NoveltyBench, WritingPrompts, and GSM8K. Our method consistently outperforms standard decoding strategies (Top-k, Top-p, Min-p) in balancing diversity and quality.
+            </p>
+
+            <h3>Quality vs. Diversity</h3>
+            <div class="figure-container">
+                <img src="fig3.png" alt="Figure 3: Radar Plots on NoveltyBench">
+                <p class="caption">
+                    <strong>Figure 3:</strong> Radar plots on NoveltyBench showing multi-aspect quality comparison. TAPS (blue line) demonstrates superior performance in Creativity and subjective rankings while maintaining factual knowledge.
+                </p>
+            </div>
+
+            <h3>Quantitative Metrics</h3>
+            <div class="figure-container">
+                <img src="tab2.png" alt="Table 2: Diversity and Quality comparison">
+                <p class="caption">
+                    <strong>Table 2:</strong> Diversity and quality comparison on WritingPrompts and Arena-Hard-Auto. TAPS achieves the highest scores in semantic diversity (Sent-BERT) and embedding-level diversity (EAD).
+                </p>
+            </div>
+        </section>
+
+        <section id="visualizing">
+            <h2>Visualizing Semantic Branching</h2>
+            <p>
+                To understand how TAPS works, we projected the generated samples into a 2D space at different denoising stages.
+            </p>
+            <div class="figure-container">
+                <img src="fig5.png" alt="Figure 5: Semantic Branching Visualization">
+                <p class="caption">
+                    <strong>Figure 5:</strong> Toy experiment on semantic branching. While the standard model collapses to a single mode, TAPS maintains a broad semantic coverage from the early stages through to the final output.
+                </p>
+            </div>
+        </section>
+
+        <section id="bibtex">
+            <h2>Citation</h2>
+            <p>If you find our work useful, please cite our paper:</p>
+            <div class="citation-wrap">
+                <button type="button" class="btn-copy" id="copy-bibtex" aria-label="Copy BibTeX">Copy</button>
+                <pre><code id="bibtex-code">@article{wu2026taps,
+  title={Time-Annealed Perturbation Sampling: Diverse Generation for Diffusion Language Models},
+  author={Wu, Jingxuan and Wan, Zhenglin and Yu, Xingrui and Yang, Yuzhe and Huang, Yiqiao and Tsang, Ivor and You, Yang},
+  journal={arXiv preprint},
+  year={2026}
+}</code></pre>
+            </div>
+        </section>
+
+        <footer>
+            <p>© 2026 TAPS Project.</p>
+        </footer>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            var btn = document.getElementById('copy-bibtex');
+            var code = document.getElementById('bibtex-code');
+            if (btn && code) {
+                btn.addEventListener('click', function() {
+                    var text = code.textContent;
+                    navigator.clipboard.writeText(text).then(function() {
+                        btn.textContent = 'Copied!';
+                        btn.classList.add('copied');
+                        setTimeout(function() {
+                            btn.textContent = 'Copy';
+                            btn.classList.remove('copied');
+                        }, 2000);
+                    });
+                });
+            }
+        })();
+
+        (function() {
+            var nav = document.querySelector('.sidebar nav');
+            var links = nav ? nav.querySelectorAll('a[href^="#"]') : [];
+            var sections = [];
+            links.forEach(function(a) {
+                var id = a.getAttribute('href').slice(1);
+                if (id) {
+                    var el = document.getElementById(id);
+                    if (el) sections.push({ id: id, el: el, link: a });
+                }
+            });
+            function updateActive() {
+                var scrollY = window.scrollY || window.pageYOffset;
+                var viewportMid = scrollY + window.innerHeight * 0.35;
+                var active = null;
+                for (var i = sections.length - 1; i >= 0; i--) {
+                    var top = sections[i].el.getBoundingClientRect().top + scrollY;
+                    if (top <= viewportMid) {
+                        active = sections[i].link;
+                        break;
+                    }
+                }
+                if (!active && sections.length) active = sections[0].link;
+                links.forEach(function(a) { a.classList.remove('active'); });
+                if (active) active.classList.add('active');
+            }
+            window.addEventListener('scroll', function() { requestAnimationFrame(updateActive); });
+            window.addEventListener('load', updateActive);
+            updateActive();
+        })();
+    </script>
+</body>
+</html>
